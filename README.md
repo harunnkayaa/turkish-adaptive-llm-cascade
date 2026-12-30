@@ -18,15 +18,15 @@ held-out test split.
 
 ```mermaid
 flowchart TD
-    R[Request] --> P{Privacy policy<br/>TCKN · IBAN · phone · e-mail}
-    P --> L[Local LLM<br/>Qwen3.5-2B, MLX]
-    L --> E[Error estimator<br/>P&#40;local answer is wrong&#41;]
-    E --> Q{P&#40;wrong&#41; &le; threshold?}
-    Q -- yes --> A[Return local answer]
-    Q -- no --> C{Policy allows cloud?}
-    C -- allow --> CL[Cloud LLM]
-    C -- redact mode --> RD[Cloud LLM on redacted text]
-    C -- deny --> AB[Abstain: human review]
+    R["Request"] --> P["Privacy policy<br/>TCKN · IBAN · phone · e-mail"]
+    P --> L["Local LLM<br/>Qwen3.5-2B, MLX"]
+    L --> E["Error estimator<br/>P(local answer is wrong)"]
+    E --> Q{"P(wrong) ≤ threshold?"}
+    Q -- yes --> A["Return local answer"]
+    Q -- no --> C{"Policy allows cloud?"}
+    C -- allow --> CL["Cloud LLM"]
+    C -- redact mode --> RD["Cloud LLM on redacted text"]
+    C -- deny --> AB["Abstain: human review"]
 ```
 
 ## Results
