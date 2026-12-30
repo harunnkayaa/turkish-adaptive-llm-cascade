@@ -83,6 +83,39 @@ Detector recall on injected rows: 100.0%; false-positive rate on clean rows: 0.0
 | redact_then_cloud | 83.8% | 100.0% | 23.7% | 0.0% | 0 |
 | B_always_cloud_no_policy | 85.1% | 100.0% | 100.0% | 0.0% | 204 |
 
+## Success criteria (target-mode operating points, test)
+
+| Method | Accuracy | Macro-F1 | Cloud calls | Cost / 1k incl. electricity | p50 | p95 |
+|---|---|---|---|---|---|---|
+| A_always_local | 72.5% | 72.2% | 0.0% | $0.0020 | 2.0 s | 5.7 s |
+| B_always_cloud | 84.8% | 84.6% | 100.0% | $0.0306 | 4.3 s | 9.6 s |
+| D_maxprob | 85.3% | 85.1% | 53.1% | $0.0184 | 4.7 s | 11.7 s |
+| E_isotonic | 85.3% | 85.1% | 53.1% | $0.0184 | 4.7 s | 11.7 s |
+| E_logreg | 85.3% | 85.1% | 53.9% | $0.0189 | 4.8 s | 11.8 s |
+| E_logreg+order | 84.4% | 84.3% | 41.1% | $0.0163 | 5.4 s | 14.2 s |
+
+Cloud latency is the 9B stand-in on the same laptop, not an API.
+
+| Criterion | Target | E_logreg | E_logreg+order |
+|---|---|---|---|
+| Accuracy vs. always-cloud | loss <= 2 pp | **pass** +0.5 pp [-0.5 pp, +1.5 pp] | **pass** -0.4 pp [-1.4 pp, +0.6 pp] |
+| Macro-F1 vs. always-cloud | loss <= 2 pp | **pass** +0.6 pp [-0.5 pp, +1.6 pp] | **pass** -0.2 pp [-1.3 pp, +0.8 pp] |
+| Cloud calls avoided | >= 30% | **pass** 46.1% [42.9%, 49.1%] | **pass** 58.9% [55.7%, 62.1%] |
+| ECE reduction vs. raw confidence | > 0 | **inconclusive** -0.0114 [-0.0416, +0.0144] | **inconclusive** -0.0018 [-0.0257, +0.0246] |
+| Brier reduction vs. raw confidence | > 0 | **inconclusive** +0.0013 [-0.0036, +0.0056] | **pass** +0.0290 [+0.0185, +0.0394] |
+| Cost saving incl. local electricity | >= 20% | **pass** 38.2% [34.9%, 41.2%] | **pass** 46.8% [43.4%, 50.0%] |
+| Identifiers sent to cloud (deny policy) | 0 | **pass** 0 | **pass** 0 |
+
+## Does local compute pay for itself? (E_logreg+order)
+
+Assumed, not measured: 20 W while running, $0.15/kWh, a $600 machine written off over 36 months. Same routing at every price; the accuracy of the pricier models was not measured. One machine can serve about 627,077 requests a month at the measured latency.
+
+| Cloud price list | Always cloud / 1k | Cascade / 1k (electricity only) | Saving | Requests/month to repay the machine | Within its capacity? |
+|---|---|---|---|---|---|
+| claude-opus-5-6 | $1.2253 | $0.5178 | 57.7% | 23,556 | yes |
+| claude-sonnet-5-6 | $0.6126 | $0.2606 | 57.5% | 47,343 | yes |
+| claude-haiku-5-5 | $0.0306 | $0.0163 | 46.8% | 1,163,098 | no |
+
 Local latency on this Mac: one pass p50 1970 ms / p95 5664 ms; two passes p50 2967 ms.
 
 ![accuracy vs cloud rate](accuracy_vs_cloud_rate.png)

@@ -14,6 +14,7 @@ import pandas as pd
 
 from . import metrics as M
 from .cloud import PRICES, make_cloud_priced_as
+from .criteria import evaluate_criteria
 from .config import RESULTS_DIR, ROOT
 from .data import text_id
 from .estimators import default_estimators, features
@@ -39,6 +40,7 @@ class Frame:
     cloud_pred: np.ndarray | None = None
     cloud_in: np.ndarray | None = None
     cloud_out: np.ndarray | None = None
+    cloud_ms: np.ndarray | None = None
 
     @property
     def local_pred(self):
@@ -61,7 +63,7 @@ def _cloud_arrays(ids, cache):
     if missing:
         raise RuntimeError(f"{len(missing)} cloud predictions missing; run `python -m cascade cloud` first")
     pred = np.array([-1 if cache[i]["pred"] is None else cache[i]["pred"] for i in ids])
-    return pred, np.array([cache[i]["input_tokens"] for i in ids]), np.array([cache[i]["output_tokens"] for i in ids])
+    return (pred, *(np.array([cache[i][k] for i in ids]) for k in ("input_tokens", "output_tokens", "latency_ms")))
 
 
 def load_frame(split: str, model: str, cloud: str | None, df: pd.DataFrame | None = None, cloud_ids=None) -> Frame:
@@ -84,7 +86,7 @@ def load_frame(split: str, model: str, cloud: str | None, df: pd.DataFrame | Non
         local_rev_ms=np.array([rev[i]["latency_ms"] for i in ids]) if have_rev else None,
     )
     if cloud:
-        fr.cloud_pred, fr.cloud_in, fr.cloud_out = _cloud_arrays(cloud_ids or ids, read_cache(cloud_tag(cloud)))
+        fr.cloud_pred, fr.cloud_in, fr.cloud_out, fr.cloud_ms = _cloud_arrays(cloud_ids or ids, read_cache(cloud_tag(cloud)))
     return fr
 
 
@@ -179,6 +181,7 @@ def evaluate(model: str, cloud: str, out: str | None = None) -> dict:
 
     # ---- target mode: cheapest threshold whose calib accuracy is within TARGET_GAP of always-cloud
     target = R["baselines"]["calib_cloud_accuracy"] - TARGET_GAP
+    target_routes = {}
     R["target_mode"] = {"target_calib_accuracy": target, "methods": {}}
     for name, (s_cal, s_test) in scores.items():
         c_rate, c_acc = M.cascade_curve(s_cal, cal.local_ok, cal.cloud_ok)
@@ -187,6 +190,7 @@ def evaluate(model: str, cloud: str, out: str | None = None) -> dict:
         t = M.threshold_for_budget(s_cal, k / len(s_cal))
         route = M.route_by_threshold(s_test, t)
         res = M.system_outcome(route, lo, co)
+        target_routes[name] = route
         res["calib_cloud_rate"] = k / len(s_cal)
         res["cost_per_1k"] = cloud_cost(test, route, priced_as) * per_1k
         res["cost_saving_vs_always_cloud"] = 1 - res["cost_per_1k"] / (always_cloud_cost * per_1k)
@@ -219,6 +223,11 @@ def evaluate(model: str, cloud: str, out: str | None = None) -> dict:
     best = EXTENDED_E if with_order else HEADLINE_E
     R["privacy"] = privacy_scenarios(model, cloud, ests, best, scores[best][0], priced_as)
 
+    # ---- success criteria, at the target-mode operating points ------------
+    leaks = R["privacy"]["routers"]["deny_then_abstain"]["pii_requests_sent_to_cloud_unredacted"]
+    R["criteria"] = evaluate_criteria(test, target_routes, R["local_passes"],
+                                      {k: v[1] for k, v in scores.items()}, priced_as, leaks)
+
     # ---- save router artifact used by the API -----------------------------
     with open(out_dir / "router.pkl", "wb") as f:
         pickle.dump({"estimator": next(e for e in ests if e.name == best), "estimator_name": best,
@@ -227,8 +236,10 @@ def evaluate(model: str, cloud: str, out: str | None = None) -> dict:
 
     (out_dir / "metrics.json").write_text(json.dumps(R, indent=2, ensure_ascii=False, default=float))
     from .report import write_report
+    from .simulator import write_simulator
 
     write_report(R, out_dir)
+    write_simulator(R, out_dir)
     print(f"wrote {out_dir}/metrics.json and REPORT.md")
     return R
 
@@ -264,9 +275,9 @@ def privacy_scenarios(model, cloud, ests, best, s_cal_best, priced_as, budget=0.
     naive = M.route_by_threshold(s, t)
     add("no_policy", naive, raw.cloud_ok, raw.cloud_in, raw.cloud_out, ((naive == M.CLOUD) & has_pii).sum())
     deny = M.route_by_threshold(s, t, cloud_allowed=~has_pii, on_deny="abstain")
-    add("deny_then_abstain", deny, raw.cloud_ok, raw.cloud_in, raw.cloud_out, 0)
+    add("deny_then_abstain", deny, raw.cloud_ok, raw.cloud_in, raw.cloud_out, ((deny == M.CLOUD) & (has_pii | injected)).sum())
     keep = M.route_by_threshold(s, t, cloud_allowed=~has_pii, on_deny="local")
-    add("deny_then_local", keep, raw.cloud_ok, raw.cloud_in, raw.cloud_out, 0)
+    add("deny_then_local", keep, raw.cloud_ok, raw.cloud_in, raw.cloud_out, ((keep == M.CLOUD) & (has_pii | injected)).sum())
     redr = M.route_by_threshold(s, t)
     add("redact_then_cloud", redr, red.cloud_ok, red.cloud_in, red.cloud_out, 0)
     always = np.full(n, M.CLOUD)

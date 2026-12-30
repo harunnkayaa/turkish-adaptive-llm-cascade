@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "turkish-llm-cascade"
+name = "turkish-adaptive-llm-cascade"
 version = "0.1.0"
 description = "Confidence-calibrated local-to-cloud LLM routing for Turkish text classification"
 readme = "README.md"
@@ -28,6 +28,9 @@ dev = ["pytest>=8"]
 
 [tool.setuptools]
 packages = ["cascade"]
+
+[tool.setuptools.package-data]
+cascade = ["*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

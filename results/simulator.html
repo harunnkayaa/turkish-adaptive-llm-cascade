@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local-to-Cloud maliyet simülatörü</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s3:#00b894;--good:#006c10;--bad:#b32626}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s3:#00a888;--good:#53c556;--bad:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}
+p{margin:0 0 12px}.muted{color:var(--ink2);font-size:13px}
+section{background:var(--surface);border:1px solid var(--grid);border-radius:12px;padding:18px;margin-top:16px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+label{display:block;color:var(--ink2);font-size:13px}
+input[type=number]{width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--axis);border-radius:8px;padding:8px 10px;margin-top:4px}
+input[type=range]{width:100%;accent-color:var(--s1);margin:6px 0 0}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--axis);border-radius:8px;padding:6px 10px;cursor:pointer}
+button:hover{background:var(--grid)}
+.rate{display:flex;justify-content:space-between;margin-top:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.tiles b{display:block;font-size:24px;font-weight:600}
+.bar{display:grid;grid-template-columns:70px 1fr 100px;gap:10px;align-items:center;margin-top:8px;font-size:13px}
+.track{height:18px}.fill{height:100%;border-radius:0 4px 4px 0;min-width:1px}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;display:block;touch-action:none}svg text{fill:var(--ink2);font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin-bottom:6px}.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}
+</style>
+</head>
+<body><main>
+<h1>Local-to-Cloud maliyet simülatörü</h1>
+<p class="muted">Fiyatlar senin girdiğin varsayımlar. Doğruluk eğrisi ölçüldü: <span id="n"></span> Türkçe haber metni, yerel Qwen3.5-2B; bulut rolünde yine yerelde çalışan Qwen3.5-9B.</p>
+<section>
+<h2>Varsayımlar</h2>
+<div class="presets"><button data-l="0.001" data-c="0.01">Örnek değerler</button><span id="priced" style="display:contents"></span></div>
+<div class="fields">
+<label>Aylık istek sayısı<input id="req" type="number" min="0" step="1000" value="10000"></label>
+<label>Local maliyet / istek ($)<input id="loc" type="number" min="0" step="any" value="0.001"></label>
+<label>Cloud maliyet / istek ($)<input id="cl" type="number" min="0" step="any" value="0.01"></label>
+</div>
+<div class="rate"><label for="rate">Buluta yönlendirilen istekler</label><strong id="rateOut"></strong></div>
+<input id="rate" type="range" min="0" max="100" value="30">
+</section>
+<section>
+<h2>Sonuç</h2>
+<div class="tiles" aria-live="polite">
+<div><span class="muted">Maliyet avantajı</span><b id="save"></b></div>
+<div><span class="muted">Sistem doğruluğu (E+)</span><b id="acc"></b></div>
+<div><span class="muted">Tamamen buluta göre</span><b id="gap"></b></div>
+</div>
+<div class="bar"><span>Cloud</span><div class="track"><div class="fill" id="bC" style="background:var(--ink2)"></div></div><span id="vC"></span></div>
+<div class="bar"><span>Hybrid</span><div class="track"><div class="fill" id="bH" style="background:var(--s3)"></div></div><span id="vH"></span></div>
+<p class="muted" style="margin:14px 0 0" id="verdict"></p>
+</section>
+<section>
+<h2>Doğruluk ve bulut kullanımı</h2>
+<div class="legend"><span><i style="border-color:var(--s3)"></i>E+ (lojistik + sıra kontrolü)</span><span><i style="border-color:var(--s1)"></i>D (ham güven)</span><span><i style="border-color:var(--ink2);border-top-style:dotted"></i>Rastgele</span></div>
+<svg id="chart" viewBox="0 0 700 320" role="img" aria-label="Bulut oranına göre sistem doğruluğu"></svg>
+<p class="muted" id="tip" style="margin:6px 0 0"></p>
+<details style="margin-top:12px"><summary>Tablo olarak göster</summary><div class="scroll"><table><thead><tr><th>Bulut oranı</th><th>E+</th><th>D</th><th>Rastgele</th></tr></thead><tbody id="rows"></tbody></table></div></details>
+</section>
+<p class="muted" style="margin-top:16px">Hybrid = istek × (local + bulut oranı × cloud): her istek önce yerelde çalışır. E+ iki yerel geçiş yapar; local maliyet ikisini de içermeli. Donanım ve bakım istek başı local maliyete eklenmelidir. Eğri test kümesinde çizilmiştir; gerçek sistemde eşik ayrı bir kalibrasyon kümesinde seçilir.</p>
+</main>
+<script>
+const D={"n": 1000, "eplus": [0.725, 0.733, 0.741, 0.745, 0.748, 0.753, 0.761, 0.764, 0.772, 0.779, 0.784, 0.79, 0.794, 0.801, 0.805, 0.812, 0.814, 0.818, 0.821, 0.824, 0.825, 0.832, 0.833, 0.836, 0.837, 0.838, 0.84, 0.841, 0.84, 0.843, 0.843, 0.843, 0.845, 0.845, 0.843, 0.845, 0.846, 0.845, 0.845, 0.845, 0.846, 0.844, 0.845, 0.846, 0.846, 0.846, 0.848, 0.85, 0.851, 0.851, 0.851, 0.851, 0.851, 0.852, 0.852, 0.853, 0.852, 0.851, 0.851, 0.851, 0.85, 0.848, 0.848, 0.849, 0.849, 0.849, 0.85, 0.849, 0.849, 0.849, 0.849, 0.849, 0.849, 0.849, 0.849, 0.849, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848], "d": [0.725, 0.73, 0.734, 0.739, 0.743, 0.747, 0.746, 0.753, 0.757, 0.763, 0.769, 0.772, 0.775, 0.777, 0.781, 0.783, 0.784, 0.786, 0.79, 0.796, 0.799, 0.8, 0.803, 0.805, 0.807, 0.809, 0.811, 0.813, 0.814, 0.814, 0.816, 0.82, 0.821, 0.823, 0.826, 0.831, 0.832, 0.83, 0.828, 0.828, 0.83, 0.832, 0.836, 0.839, 0.84, 0.842, 0.842, 0.844, 0.845, 0.844, 0.846, 0.849, 0.852, 0.853, 0.854, 0.855, 0.855, 0.855, 0.854, 0.853, 0.854, 0.854, 0.855, 0.856, 0.856, 0.855, 0.855, 0.856, 0.855, 0.852, 0.853, 0.852, 0.851, 0.851, 0.85, 0.85, 0.85, 0.85, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848, 0.848], "rand": [0.725, 0.7262, 0.7275, 0.7287, 0.7299, 0.7312, 0.7324, 0.7336, 0.7348, 0.7361, 0.7373, 0.7385, 0.7398, 0.741, 0.7422, 0.7434, 0.7447, 0.7459, 0.7471, 0.7484, 0.7496, 0.7508, 0.7521, 0.7533, 0.7545, 0.7557, 0.757, 0.7582, 0.7594, 0.7607, 0.7619, 0.7631, 0.7644, 0.7656, 0.7668, 0.768, 0.7693, 0.7705, 0.7717, 0.773, 0.7742, 0.7754, 0.7767, 0.7779, 0.7791, 0.7804, 0.7816, 0.7828, 0.784, 0.7853, 0.7865, 0.7877, 0.789, 0.7902, 0.7914, 0.7926, 0.7939, 0.7951, 0.7963, 0.7976, 0.7988, 0.8, 0.8013, 0.8025, 0.8037, 0.8049, 0.8062, 0.8074, 0.8086, 0.8099, 0.8111, 0.8123, 0.8136, 0.8148, 0.816, 0.8172, 0.8185, 0.8197, 0.8209, 0.8222, 0.8234, 0.8246, 0.8259, 0.8271, 0.8283, 0.8296, 0.8308, 0.832, 0.8332, 0.8345, 0.8357, 0.8369, 0.8382, 0.8394, 0.8406, 0.8418, 0.8431, 0.8443, 0.8455, 0.8468, 0.848], "cloud": 0.848, "presets": [{"name": "Opus 5.6 fiyatı + elektrik", "local": 3.44e-06, "cloud": 0.00123}, {"name": "Sonnet 5.6 fiyatı + elektrik", "local": 3.44e-06, "cloud": 0.000613}, {"name": "Haiku 5.5 fiyatı + elektrik", "local": 3.44e-06, "cloud": 3.06e-05}]};
+const $=i=>document.getElementById(i),P=x=>"%"+(100*x).toLocaleString("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1});
+const usd=x=>"$"+x.toLocaleString("tr-TR",x>=1?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumSignificantDigits:3});
+$("n").textContent=D.n.toLocaleString("tr-TR");
+for(const p of D.presets){const b=document.createElement("button");b.textContent=p.name;b.dataset.l=p.local;b.dataset.c=p.cloud;$("priced").append(b)}
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>{$("loc").value=b.dataset.l;$("cl").value=b.dataset.c;draw()});
+const W=700,H=320,L=48,R=16,T=12,B=40,lo=Math.floor(D.rand[0]*50)/50,hi=Math.ceil(Math.max(...D.eplus)*50)/50;
+const X=i=>L+i/100*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+const path=a=>a.map((v,i)=>(i?"L":"M")+X(i).toFixed(1)+" "+Y(v).toFixed(1)).join("");
+let g="";
+for(let v=lo;v<=hi+1e-9;v+=.04)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end">%${Math.round(v*100)}</text>`;
+for(const i of[0,25,50,75,100])g+=`<text x="${X(i)}" y="${H-20}" text-anchor="${i==100?"end":"middle"}">%${i}</text>`;
+g+=`<text x="${(L+W-R)/2}" y="${H-3}" text-anchor="middle">Buluta giden istekler</text>`;
+g+=`<path d="${path(D.rand)}" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-dasharray="2 4"/><path d="${path(D.d)}" fill="none" stroke="var(--s1)" stroke-width="2"/><path d="${path(D.eplus)}" fill="none" stroke="var(--s3)" stroke-width="2"/>`;
+g+=`<line id="cur" y1="${T}" y2="${H-B}" stroke="var(--axis)"/><circle id="dot" r="5" fill="var(--s3)" stroke="var(--surface)" stroke-width="2"/>`;
+$("chart").innerHTML=g;
+$("rows").innerHTML=D.eplus.map((v,i)=>i%10?"":`<tr><td>%${i}</td><td>${P(v)}</td><td>${P(D.d[i])}</td><td>${P(D.rand[i])}</td></tr>`).join("");
+function tip(i){$("tip").textContent=`%${i} bulut: E+ ${P(D.eplus[i])} · D ${P(D.d[i])} · rastgele ${P(D.rand[i])}`;$("cur").setAttribute("x1",X(i));$("cur").setAttribute("x2",X(i));$("dot").setAttribute("cx",X(i));$("dot").setAttribute("cy",Y(D.eplus[i]))}
+const num=i=>Math.max(0,parseFloat($(i).value)||0);
+function draw(){
+ const r=+$("rate").value,n=num("req"),l=num("loc"),c=num("cl"),cloud=n*c,hyb=n*(l+r/100*c),m=Math.max(cloud,hyb)||1,s=cloud?1-hyb/cloud:null,gap=D.eplus[r]-D.cloud;
+ $("rateOut").textContent="%"+r;$("vC").textContent=usd(cloud);$("vH").textContent=usd(hyb);
+ $("bC").style.width=100*cloud/m+"%";$("bH").style.width=100*hyb/m+"%";
+ $("save").textContent=s===null?"–":P(s).replace("%-","−%");$("save").style.color=s>0?"var(--good)":s===null?"":"var(--bad)";
+ $("acc").textContent=P(D.eplus[r]);$("gap").textContent=(gap<0?"−":"+")+(Math.abs(gap)*100).toLocaleString("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1})+" puan";
+ const okQ=gap>=-.02-1e-9,okC=s!==null&&s>=.2-1e-9;
+ $("verdict").textContent=(okQ?"✓ Kalite hedefi tutuyor (en fazla 2 puan kayıp).":"✗ Kalite kaybı 2 puanı aşıyor.")+" "+(okC?"✓ Maliyet hedefi tutuyor (en az %20 tasarruf).":"✗ %20 tasarruf hedefi tutmuyor.");
+ tip(r)}
+$("chart").onpointermove=e=>{const b=$("chart").getBoundingClientRect(),i=Math.round(((e.clientX-b.left)/b.width*W-L)/(W-L-R)*100);tip(Math.min(100,Math.max(0,i)))};
+$("chart").onpointerleave=()=>tip(+$("rate").value);
+["req","loc","cl","rate"].forEach(i=>$(i).oninput=draw);draw();
+</script></body></html>

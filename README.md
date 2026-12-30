@@ -37,7 +37,7 @@ Every threshold was chosen on `calib`. Full tables: [results/REPORT.md](results/
 
 ![accuracy vs cloud rate](results/accuracy_vs_cloud_rate.png)
 
-| | Accuracy | Cloud calls | Cost / 1k requests |
+| | Accuracy | Cloud calls | API cost / 1k requests |
 |---|---|---|---|
 | **A** always local | 72.5 % | 0 % | $0 |
 | **B** always cloud | 84.8 % | 100 % | $0.031 |
@@ -45,7 +45,7 @@ Every threshold was chosen on `calib`. Full tables: [results/REPORT.md](results/
 | **D** max-prob, 20 % budget | 80.7 % | 23.8 % | $0.007 |
 | **E** logistic, 20 % budget | 80.1 % | 23.2 % | $0.007 |
 | **E+** logistic + order check, 20 % budget | **83.7 %** | 23.5 % | $0.007 |
-| **E+**, target mode (within 1 pp of B on calib) | 84.4 % | 41.1 % | $0.013 (58 % less than B) |
+| **E+**, target mode (within 1 pp of B on calib) | 84.4 % | 41.1 % | $0.013 (58 % less than B; 47 % with electricity) |
 | Oracle at 23.5 % cloud | 89.7 % | 23.5 % | – |
 
 **Findings**
@@ -77,6 +77,35 @@ Every threshold was chosen on `calib`. Full tables: [results/REPORT.md](results/
    in line with `calib` (74.6 %) being an easier split than `test` (72.5 %).
 
 ![reliability](results/reliability.png)
+
+### Success criteria
+
+Targets were set in the project brief. Both methods run at the target-mode
+threshold chosen on `calib`. "Inconclusive" means the 95 % bootstrap interval
+contains the target. Local electricity is included in the cost.
+
+| Criterion | Target | E (one pass) | E+ (order check) |
+|---|---|---|---|
+| Accuracy vs. always-cloud | loss ≤ 2 pp | pass, +0.5 pp | pass, −0.4 pp |
+| Macro-F1 vs. always-cloud | loss ≤ 2 pp | pass, +0.6 pp | pass, −0.2 pp |
+| Cloud calls avoided | ≥ 30 % | pass, 46 % | pass, 59 % |
+| ECE lower than raw confidence | yes | **inconclusive**, 0.011 higher | **inconclusive**, 0.002 higher |
+| Brier lower than raw confidence | yes | **inconclusive**, 0.001 lower | pass, 0.029 lower |
+| Total cost saving | ≥ 20 % | pass, 38 % | pass, 47 % |
+| Identifiers sent to cloud, deny policy | 0 | pass, 0 | pass, 0 |
+
+The calibration hypothesis did not hold for ECE: the raw signal was already at
+0.034, and neither estimator lowered it. These checks, Macro-F1, end-to-end
+latency and local cost were added after the first evaluation. They reuse its
+cached predictions and thresholds, so no routing choice changed.
+
+**Local compute is cheap to run but not free to own.** The 47 % saving counts
+electricity only (assumed 20 W, $0.15/kWh). A dedicated $600 machine written off
+over 36 months would need about 1.16 million requests a month to pay for itself
+at Haiku 5.5 prices, while it can serve about 0.63 million at the measured speed.
+At Sonnet 5.6 prices it needs about 47,000. At the cheapest API prices, the
+argument for a cascade is a machine you already own, or privacy.
+Try other prices in [results/simulator.html](results/simulator.html) (open it in a browser).
 
 **Privacy stress test.** 204 of the 1,000 test articles carry one synthetic,
 checksum-valid identifier. The detector finds all 204 and flags none of the
@@ -161,7 +190,7 @@ make setup          # venv with MLX, the Anthropic SDK and pytest
 make data           # download TTC4900, write splits
 make local          # 2B model on all splits, both option orders (cached, resumable)
 make cloud          # cloud tier on calib/test + privacy variants (cached, resumable)
-make evaluate       # results/REPORT.md, metrics.json, figures
+make evaluate       # results/REPORT.md, metrics.json, figures, simulator.html
 make test
 ```
 
@@ -176,6 +205,11 @@ set `ANTHROPIC_API_KEY`) and pass a model:
 ```bash
 make cloud evaluate CLOUD=anthropic:claude-haiku-5-5
 ```
+
+This sends 1,908 short requests, some of them carrying the synthetic identifiers
+of the stress test. With the 1,024-token output cap it costs about $1 at most at
+the listed Haiku 5.5 price. Failed calls are not cached, so running the command
+again retries only those, and five failures in a row stop the run.
 
 ### HTTP service
 
@@ -224,7 +258,10 @@ decision and the detected identifier kinds. Environment variables:
   addresses or free-text health information, and the stress test uses
   synthetic values inserted into news text.
 * **Latency is a laptop measurement** (MacBook, M4, 16 GB, battery, Low Power
-  Mode on); it is reported for relative comparison only.
+  Mode on), and the cloud latency is the stand-in's, not a network API's. It is
+  reported for relative comparison only.
+* **Local cost rests on assumptions.** Power draw, electricity price and hardware
+  price are inputs (`LocalCost` in `cascade/criteria.py`), not measurements.
 * No model is trained or fine-tuned; the only learned components are the small
   estimators on top of the local model's outputs.
 
@@ -241,7 +278,9 @@ cascade/
   metrics.py      routing curves, oracle, ECE, bootstrap
   runner.py       cached, resumable inference
   evaluate.py     the experiment
+  criteria.py     success criteria, total cost, latency, break-even
   report.py       REPORT.md + figures
+  simulator.py    simulator.html from the measured curve
   router.py       online router
   api.py          FastAPI service
 tests/            unit tests (no model needed)

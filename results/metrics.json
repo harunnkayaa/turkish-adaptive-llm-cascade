@@ -448,5 +448,194 @@
         "cost_per_1k": 0.030863300000000003
       }
     }
+  },
+  "criteria": {
+    "assumptions": {
+      "watts": 20.0,
+      "usd_per_kwh": 0.15,
+      "hardware_usd": 600.0,
+      "amortization_months": 36
+    },
+    "operating_points": {
+      "A_always_local": {
+        "accuracy": 0.725,
+        "macro_f1": 0.7215894437258383,
+        "cloud_rate": 0.0,
+        "cost_per_1k": 0.0020139178883717976,
+        "p50_ms": 1969.9098329874687,
+        "p95_ms": 5664.114568685181
+      },
+      "B_always_cloud": {
+        "accuracy": 0.848,
+        "macro_f1": 0.8457451589307903,
+        "cloud_rate": 1.0,
+        "cost_per_1k": 0.030632,
+        "p50_ms": 4262.660020496696,
+        "p95_ms": 9594.306785083607
+      },
+      "D_maxprob": {
+        "accuracy": 0.853,
+        "macro_f1": 0.8513836356621299,
+        "cloud_rate": 0.531,
+        "cost_per_1k": 0.018440917888371797,
+        "p50_ms": 4656.909541459754,
+        "p95_ms": 11658.303504163632
+      },
+      "E_isotonic": {
+        "accuracy": 0.853,
+        "macro_f1": 0.8513836356621299,
+        "cloud_rate": 0.531,
+        "cost_per_1k": 0.018440917888371797,
+        "p50_ms": 4656.909541459754,
+        "p95_ms": 11658.303504163632
+      },
+      "E_logreg": {
+        "accuracy": 0.853,
+        "macro_f1": 0.8513706188719675,
+        "cloud_rate": 0.539,
+        "cost_per_1k": 0.0189262178883718,
+        "p50_ms": 4759.848436980974,
+        "p95_ms": 11764.507193432653
+      },
+      "E_logreg+order": {
+        "accuracy": 0.844,
+        "macro_f1": 0.8434098850686071,
+        "cloud_rate": 0.411,
+        "cost_per_1k": 0.01630245394594513,
+        "p50_ms": 5445.952707494143,
+        "p95_ms": 14231.336202361854
+      }
+    },
+    "checks": {
+      "E_logreg": {
+        "accuracy_vs_cloud": {
+          "value": 0.005,
+          "ci_low": -0.005,
+          "ci_high": 0.015,
+          "target": -0.02,
+          "verdict": "pass"
+        },
+        "macro_f1_vs_cloud": {
+          "value": 0.005625459941177247,
+          "ci_low": -0.005199301900061634,
+          "ci_high": 0.016409763895753538,
+          "target": -0.02,
+          "verdict": "pass"
+        },
+        "cloud_call_reduction": {
+          "value": 0.46099999999999997,
+          "ci_low": 0.42897500000000005,
+          "ci_high": 0.491,
+          "target": 0.3,
+          "verdict": "pass"
+        },
+        "ece_improvement": {
+          "value": -0.011433378130661122,
+          "ci_low": -0.041634011896781016,
+          "ci_high": 0.014365662643667886,
+          "target": 0.0,
+          "verdict": "inconclusive"
+        },
+        "brier_improvement": {
+          "value": 0.0012623744416023445,
+          "ci_low": -0.0036338390125816304,
+          "ci_high": 0.005588537520196075,
+          "target": 0.0,
+          "verdict": "inconclusive"
+        },
+        "cost_saving": {
+          "value": 0.38214227316623794,
+          "ci_low": 0.34922476828923066,
+          "ci_high": 0.4122943487779435,
+          "target": 0.2,
+          "verdict": "pass"
+        },
+        "privacy_leaks": {
+          "value": 0,
+          "target": 0,
+          "verdict": "pass"
+        }
+      },
+      "E_logreg+order": {
+        "accuracy_vs_cloud": {
+          "value": -0.004,
+          "ci_low": -0.014,
+          "ci_high": 0.006,
+          "target": -0.02,
+          "verdict": "pass"
+        },
+        "macro_f1_vs_cloud": {
+          "value": -0.0023352738621831293,
+          "ci_low": -0.013166086809649442,
+          "ci_high": 0.00784725506334659,
+          "target": -0.02,
+          "verdict": "pass"
+        },
+        "cloud_call_reduction": {
+          "value": 0.589,
+          "ci_low": 0.556975,
+          "ci_high": 0.621,
+          "target": 0.3,
+          "verdict": "pass"
+        },
+        "ece_improvement": {
+          "value": -0.001842230903977525,
+          "ci_low": -0.02574926262540166,
+          "ci_high": 0.024593426721296247,
+          "target": 0.0,
+          "verdict": "inconclusive"
+        },
+        "brier_improvement": {
+          "value": 0.028973847239979297,
+          "ci_low": 0.018497922986802303,
+          "ci_high": 0.03936954492303899,
+          "target": 0.0,
+          "verdict": "pass"
+        },
+        "cost_saving": {
+          "value": 0.46779661968055863,
+          "ci_low": 0.4342827452794736,
+          "ci_high": 0.5004856583799373,
+          "target": 0.2,
+          "verdict": "pass"
+        },
+        "privacy_leaks": {
+          "value": 0,
+          "target": 0,
+          "verdict": "pass"
+        }
+      }
+    },
+    "price_sensitivity": {
+      "method": "E_logreg+order",
+      "capacity_per_month": 627076.8389453489,
+      "electricity_per_request": 3.4445539459451297e-06,
+      "models": {
+        "claude-opus-5-6": {
+          "always_cloud_per_1k": 1.22528,
+          "cascade_per_1k": 0.5177605539459451,
+          "saving": 0.5774349096158061,
+          "max_local_cost_per_1k_for_target": 0.465908,
+          "breakeven_requests_per_month": 23556.4785669415,
+          "pays_off_within_capacity": 1.0
+        },
+        "claude-sonnet-5-6": {
+          "always_cloud_per_1k": 0.61264,
+          "cascade_per_1k": 0.2606025539459451,
+          "saving": 0.5746236714123382,
+          "max_local_cost_per_1k_for_target": 0.232954,
+          "breakeven_requests_per_month": 47343.448412892765,
+          "pays_off_within_capacity": 1.0
+        },
+        "claude-haiku-5-5": {
+          "always_cloud_per_1k": 0.030632,
+          "cascade_per_1k": 0.016302453945945133,
+          "saving": 0.4677966196805585,
+          "max_local_cost_per_1k_for_target": 0.0116477,
+          "breakeven_requests_per_month": 1163098.0216536906,
+          "pays_off_within_capacity": 0.0
+        }
+      }
+    }
   }
 }

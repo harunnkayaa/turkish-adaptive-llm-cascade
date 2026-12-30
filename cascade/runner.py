@@ -18,6 +18,8 @@ from .data import load_split, text_id
 from .mlx_scorer import REVERSED_ORDER
 from .privacy import inject_pii
 
+MAX_CONSECUTIVE_FAILURES = 5
+
 
 def slug(name: str) -> str:
     return name.replace("/", "__").replace(":", "_")
@@ -63,15 +65,26 @@ def _run(tag: str, df: pd.DataFrame, fn, desc: str) -> dict[str, dict]:
     path.parent.mkdir(parents=True, exist_ok=True)
     _repair_tail(path)
     t0 = time.time()
+    failed = in_a_row = 0
     with path.open("a") as f:
         for i, row in enumerate(todo.itertuples(index=False), 1):
             rec = {"id": row.id, **fn(row.text)}
+            # A transient failure is not a prediction: caching it would score the model as wrong
+            # forever. Leave the row out so a rerun retries it. A refusal is a real answer.
+            if rec.get("error") not in (None, "refusal"):
+                failed, in_a_row = failed + 1, in_a_row + 1
+                if in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                    raise RuntimeError(f"[{desc}] {in_a_row} failures in a row, last: {rec['error']}")
+                continue
+            in_a_row = 0
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             f.flush()
             cache[row.id] = rec
             if i % 50 == 0 or i == len(todo):
                 rate = (time.time() - t0) / i
                 print(f"[{desc}] {i}/{len(todo)}  {rate:.2f}s/ex  eta {rate * (len(todo) - i) / 60:.1f} min", flush=True)
+    if failed:
+        print(f"[{desc}] {failed} requests failed and were not cached; run the command again to retry", flush=True)
     return cache
 
 

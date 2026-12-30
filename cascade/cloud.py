@@ -14,8 +14,10 @@ from dataclasses import asdict, dataclass
 
 from .prompt import build_user_message, parse_answer
 
-# USD per 1M tokens (input, output). Anthropic list prices, cached 2026-11-03.
+# USD per 1M tokens (input, output). Anthropic list prices, checked 2026-12-30.
 PRICES = {
+    "claude-opus-5-6": (4.00, 20.00),
+    "claude-sonnet-5-6": (2.00, 10.00),
     "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),

@@ -88,6 +88,53 @@ def pct(x, d=1):
     return "–" if x is None else f"{100 * x:.{d}f}%"
 
 
+CHECK_LABEL = {
+    "accuracy_vs_cloud": ("Accuracy vs. always-cloud", "loss <= 2 pp", "pp"),
+    "macro_f1_vs_cloud": ("Macro-F1 vs. always-cloud", "loss <= 2 pp", "pp"),
+    "cloud_call_reduction": ("Cloud calls avoided", ">= 30%", "%"),
+    "ece_improvement": ("ECE reduction vs. raw confidence", "> 0", ""),
+    "brier_improvement": ("Brier reduction vs. raw confidence", "> 0", ""),
+    "cost_saving": ("Cost saving incl. local electricity", ">= 20%", "%"),
+}
+
+
+def _val(x, unit):
+    return f"{100 * x:+.1f} pp" if unit == "pp" else f"{100 * x:.1f}%" if unit == "%" else f"{x:+.4f}"
+
+
+def criteria_section(c: dict) -> list[str]:
+    a = c["assumptions"]
+    L = ["\n## Success criteria (target-mode operating points, test)\n",
+         "| Method | Accuracy | Macro-F1 | Cloud calls | Cost / 1k incl. electricity | p50 | p95 |",
+         "|---|---|---|---|---|---|---|"]
+    for k, v in c["operating_points"].items():
+        L.append(f"| {k} | {pct(v['accuracy'])} | {pct(v['macro_f1'])} | {pct(v['cloud_rate'])} | "
+                 f"${v['cost_per_1k']:.4f} | {v['p50_ms'] / 1000:.1f} s | {v['p95_ms'] / 1000:.1f} s |")
+    names = list(c["checks"])
+    L += ["\nCloud latency is the 9B stand-in on the same laptop, not an API.\n",
+          "| Criterion | Target | " + " | ".join(names) + " |", "|---|---|" + "---|" * len(names)]
+    for key, (label, target, unit) in CHECK_LABEL.items():
+        cells = []
+        for n in names:
+            r = c["checks"][n][key]
+            cells.append(f"**{r['verdict']}** {_val(r['value'], unit)} [{_val(r['ci_low'], unit)}, {_val(r['ci_high'], unit)}]")
+        L.append(f"| {label} | {target} | " + " | ".join(cells) + " |")
+    L.append("| Identifiers sent to cloud (deny policy) | 0 | "
+             + " | ".join(f"**{c['checks'][n]['privacy_leaks']['verdict']}** {c['checks'][n]['privacy_leaks']['value']}" for n in names) + " |")
+    s = c["price_sensitivity"]
+    L += [f"\n## Does local compute pay for itself? ({s['method']})\n",
+          f"Assumed, not measured: {a['watts']:.0f} W while running, ${a['usd_per_kwh']}/kWh, a ${a['hardware_usd']:.0f} machine "
+          f"written off over {a['amortization_months']} months. Same routing at every price; the accuracy of the pricier models was not measured. "
+          f"One machine can serve about {s['capacity_per_month']:,.0f} requests a month at the measured latency.\n",
+          "| Cloud price list | Always cloud / 1k | Cascade / 1k (electricity only) | Saving | Requests/month to repay the machine | Within its capacity? |",
+          "|---|---|---|---|---|---|"]
+    for m, v in s["models"].items():
+        be = v["breakeven_requests_per_month"]
+        L.append(f"| {m} | ${v['always_cloud_per_1k']:.4f} | ${v['cascade_per_1k']:.4f} | {pct(v['saving'])} | "
+                 f"{'never' if be is None else f'{be:,.0f}'} | {'yes' if v['pays_off_within_capacity'] else 'no'} |")
+    return L
+
+
 def write_report(R: dict, out_dir: Path):
     plot_curves(out_dir, R)
     plot_reliability(out_dir)
@@ -131,6 +178,7 @@ def write_report(R: dict, out_dir: Path):
           "| Router | Accuracy | Coverage | Cloud rate | Abstain | PII sent to cloud unredacted |", "|---|---|---|---|---|---|"]
     for k, v in p["routers"].items():
         L.append(f"| {k} | {pct(v['accuracy'])} | {pct(v['coverage'])} | {pct(v['cloud_rate'])} | {pct(v['abstain_rate'])} | {v['pii_requests_sent_to_cloud_unredacted']} |")
+    L += criteria_section(R["criteria"])
     lat = R["local_latency_ms"]
     L += [f"\nLocal latency on this Mac: one pass p50 {lat['one_pass_p50']:.0f} ms / p95 {lat['one_pass_p95']:.0f} ms"
           + (f"; two passes p50 {lat['two_pass_p50']:.0f} ms." if lat["two_pass_p50"] else "."),

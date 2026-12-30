@@ -3,7 +3,7 @@
 ## Sorun
 
 Bir şirket Türkçe metinleri otomatik sınıflandırmak istiyor. İki seçeneği var.
-Dizüstü bilgisayarda çalışan küçük bir model bedava ve hızlı, ama her dört
+Dizüstü bilgisayarda çalışan küçük bir model çok ucuz, ama her dört
 cevaptan birinde yanılıyor. Büyük bir bulut modeli daha isabetli, ama her çağrı
 para tutuyor ve metni şirketin dışına çıkarıyor. Metinde bir müşterinin TC kimlik
 numarası ya da IBAN'ı varsa, o metnin dışarı çıkmaması gerekiyor.
@@ -44,7 +44,7 @@ tekrar koşulabiliyor.
 Her yöntem her isteğe bir "risk" puanı veriyor; puanı eşiği aşan istek buluta
 gidiyor.
 
-* **A**: her şey yerelde. Bedava, en düşük doğruluk.
+* **A**: her şey yerelde. API ücreti yok, en düşük doğruluk.
 * **B**: her şey bulutta. En yüksek doğruluk, en yüksek maliyet.
 * **C**: rastgele. Aynı oranda isteği yazı-tura ile buluta gönderiyor.
   Bir yöntemin "bir şey bildiğini" ancak bunu geçerek gösterebilir.
@@ -134,8 +134,8 @@ Buradan çıkan dört ders var:
 Bir ilginç ayrıntı daha: 49 test metninde küçük model doğru, büyük model yanlış
 bildi. Yani her şeyi buluta göndermek de hatasız değil. Hedef modunda
 ("buluttan en fazla 1 puan geride kal, en ucuz eşiği seç") E+, isteklerin
-yalnızca %41'ini buluta göndererek %84,4 doğruluğa ulaştı; bulut maliyeti
-%58 düştü.
+yalnızca %41'ini buluta göndererek %84,4 doğruluğa ulaştı; API faturası
+%58, elektrik dahil toplam maliyet %47 düştü.
 
 Son bir dürüstlük notu: tahminciler, yerelde tuttukları cevapların doğruluğunu
 1,5–2,4 puan iyimser tahmin ediyor (örneğin E+ %87,4 dedi, gerçekleşen %85,5).
@@ -162,6 +162,44 @@ kaybettirmiyor, çünkü bir haberin konusu TC kimlik numarasına ya da IBAN'a
 bağlı değil. Kimlik bilgisinin kendisine ihtiyaç duyan görevlerde maskeleme
 bedava olmaz.
 
+### Başarı kriterleri tuttu mu?
+
+Hedefler proje önerisinde konmuştu. Her birini %95 güven aralığıyla yargıladım;
+aralık hedefi içeriyorsa "belirsiz" dedim. Eşikler `calib`'de seçilen hedef modu
+eşikleri.
+
+| Kriter | Hedef | E | E+ |
+|---|---|---|---|
+| Doğruluk (buluta göre) | en fazla 2 puan kayıp | geçti, +0,5 | geçti, −0,4 |
+| Macro-F1 (buluta göre) | en fazla 2 puan kayıp | geçti, +0,6 | geçti, −0,2 |
+| Bulut isteğinde azalma | en az %30 | geçti, %46 | geçti, %59 |
+| ECE düşüşü | ham güvene göre düşüş | **belirsiz**, 0,011 arttı | **belirsiz**, 0,002 arttı |
+| Brier düşüşü | ham güvene göre düşüş | **belirsiz**, 0,001 düştü | geçti, 0,029 düştü |
+| Toplam maliyet avantajı | en az %20 | geçti, %38 | geçti, %47 |
+| Yetkisiz veri aktarımı | 0 | geçti | geçti |
+
+ECE hipotezi doğrulanmadı. Ham güven zaten 0,034 ile iyi kalibreydi ve iki
+tahminci de bunu düşüremedi. Bu tabloyu ilk değerlendirmeden sonra ekledim, ama
+aynı kayıtlı tahminleri ve aynı eşikleri kullanıyor; hiçbir yönlendirme kararı
+değişmedi.
+
+Gecikmede kaskad kazandırmıyor. E+ için medyan 5,4 saniye, P95 14,2 saniye; her
+şeyi büyük modele göndermek 4,3 ve 9,6 saniye. Çünkü buluta giden istek önce
+yereldeki iki geçişi de bekliyor. Buradaki "bulut" aynı dizüstünde çalıştığı için
+gerçek bir API'de sayılar farklı çıkar, ama bekleme sırası aynı kalır.
+
+### Yerel model gerçekten ucuz mu?
+
+Çalıştırması ucuz, sahip olması değil. %47'lik tasarruf yalnızca elektriği
+sayıyor (varsayım: 20 W, kWh başına 0,15 $). Bu iş için 600 dolarlık ayrı bir
+makine alınıp 36 aya yayılırsa, Haiku 5.5 fiyatında kendini ödemesi için ayda
+yaklaşık 1,16 milyon istek gerekiyor. Makine ölçtüğüm hızda ayda ancak 0,63
+milyon istek işleyebiliyor. Sonnet 5.6 fiyatında ise ayda 47 bin istek yetiyor.
+Yani en ucuz API'lere karşı kaskadın gerekçesi ya elde zaten bulunan bir makine
+ya da gizlilik.
+
+Farklı fiyatları denemek için `results/simulator.html` dosyasını tarayıcıda aç.
+
 ## Sonuç
 
 Küçük bir yerel model, bulut modelinin kalitesine yaklaşmak için tek başına
@@ -182,6 +220,7 @@ dışarı göndermek istediği istekler tam da emin olmadıklarıdır.
   dünya, ekonomi ile siyaset); kalan hatanın bir kısmı etiket gürültüsü.
 * Kişisel veri dedektörü yalnızca yapılandırılmış kimlik bilgilerini kapsıyor;
   isim, adres ya da serbest metin sağlık bilgisini yakalamıyor.
+* Elektrik ve donanım fiyatları varsayım; ölçülen kısım yalnızca süreler.
 * Gecikme ölçümleri pille ve Düşük Güç Modu'nda çalışan bir dizüstünden;
   yalnızca göreli karşılaştırma için.
 * Hiçbir model eğitilmedi ya da ince ayar yapılmadı. Öğrenilen tek şey yerel
